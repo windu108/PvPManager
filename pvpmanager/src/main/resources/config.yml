@@ -11,9 +11,11 @@ General Settings:
   Locale: EN
   # Controls if the plugin will use teams, needed for changing nametags and some other things, disable if there are conflicts with other plugins
   Use Scoreboard Teams: true
-  # List of worlds where PvPManager will have no effect
-  World Exclusions:
-    - 'example'
+  # PvPManager runs only in these worlds. Add one exact world name per line, or use [] to disable it everywhere.
+  Enabled Worlds:
+    - 'Survival7'
+    - 'Survival7_nether'
+    - 'Survival7_the_end'
 
 ######################
 ####  Combat Tag  ####
@@ -147,6 +149,13 @@ PvP Toggle:
   Default PvP: true
   # How many seconds until players can use the command again
   Cooldown: 15
+  # Shown in Enabled Worlds when no other boss bar is visible. Interval is in seconds per message.
+  Status Boss Bar:
+    Enabled: true
+    Interval: 10
+    PvP On: '&c&lPVP ON &7- &f/pvp to change'
+    PvP Off: '&a&lPVP OFF &7- &f/pvp to change'
+    Server Message: '&fPlaying &bCommunity SMP &fon &6Pickcraft'
   # What should the player's prefix/suffix be when pvp is on/off
   # You can leave one of them empty '' to disable one of the nametags, or set 'Enabled' to false to disable both
   NameTags:
@@ -328,11 +337,10 @@ Placeholders:
     True: '#6fc93e✓'
     False: '#c9453e✗'
 
-# Should PvPManager be allowed to check for updates and tell you about them
-# Auto Update - After checking should the update be downloaded automatically for you?
+# Allow admins to run /pmr update. An upstream release will replace this custom build.
+# This fork never checks for updates or downloads them automatically.
 Update Check:
-  Enabled: true
-  Auto Update: true
+  Enabled: false
 
 Metrics:
   Opt-out: false

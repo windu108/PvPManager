@@ -1,7 +1,9 @@
 package me.chancesd.pvpmanager.listener;
 
 import me.chancesd.sdutils.utils.Log;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import org.bukkit.Bukkit;
@@ -50,8 +52,10 @@ import me.chancesd.sdutils.utils.MCVersion;
 
 public class PlayerListener implements Listener {
 
+	private static final double DEFAULT_HEALTH = 20.0;
 	private final PlayerManager playerManager;
 	private final DeathHandler deathHandler;
+	private final Map<UUID, Object> pendingEntryHeals = new ConcurrentHashMap<>();
 	private final Cache<UUID, String> msgCooldown = CacheBuilder.newBuilder().weakValues().expireAfterWrite(800, TimeUnit.MILLISECONDS).build();
 
 	public PlayerListener(final PlayerManager pM) {
@@ -61,6 +65,8 @@ public class PlayerListener implements Listener {
 
 	@EventHandler(ignoreCancelled = true)
 	public final void onPlayerEat(final PlayerItemConsumeEvent event) {
+		if (CombatUtils.isWorldExcluded(event.getPlayer().getWorld().getName()))
+			return;
 		final CombatPlayer player = playerManager.get(event.getPlayer());
 		if (Conf.BLOCK_EAT.asBool() && player.isInCombat() && event.getItem().getType().isEdible()) {
 			event.setCancelled(true);
@@ -97,6 +103,7 @@ public class PlayerListener implements Listener {
 	@EventHandler // normal priority to avoid conflict with griefprevention
 	public final void onPlayerLogout(final PlayerQuitEvent event) {
 		final Player player = event.getPlayer();
+		pendingEntryHeals.remove(player.getUniqueId());
 		final CombatPlayer combatPlayer = playerManager.get(player);
 		Log.debug(player.getName() + " quit with message: " + event.getQuitMessage() + " - In combat: " + combatPlayer.isInCombat());
 		if (combatPlayer.isInCombat()) {
@@ -122,6 +129,7 @@ public class PlayerListener implements Listener {
 
 	@EventHandler(priority = EventPriority.HIGH)
 	public final void onPlayerDeath(final PlayerDeathEvent event) {
+		pendingEntryHeals.remove(event.getEntity().getUniqueId());
 		if (CombatUtils.isWorldExcluded(event.getEntity().getWorld().getName()))
 			return;
 		deathHandler.processDeath(event);
@@ -172,7 +180,7 @@ public class PlayerListener implements Listener {
 		}
 
 		final ItemCooldown cooldown = Conf.getItemCooldown(key);
-		if (cooldown == null || !(projectile.getShooter() instanceof final Player player))
+		if (cooldown == null || !(projectile.getShooter() instanceof final Player player) || CombatUtils.isWorldExcluded(player.getWorld().getName()))
 			return;
 
 		final CombatPlayer combatPlayer = playerManager.getUnchecked(player);
@@ -214,7 +222,8 @@ public class PlayerListener implements Listener {
 	@EventHandler(ignoreCancelled = true)
 	public final void onBucketEmpty(final PlayerBucketEmptyEvent event) {
 		final Player player = event.getPlayer();
-		final CombatPlayer combatPlayer = playerManager.get(player);
+		if (CombatUtils.isWorldExcluded(player.getWorld().getName()))
+			return;
 		final Block clickedBlock = event.getBlockClicked();
 		if (event.getBucket() == Material.LAVA_BUCKET) {
 			for (final Player p : clickedBlock.getWorld().getPlayers()) {
@@ -224,7 +233,7 @@ public class PlayerListener implements Listener {
 				final Location playerLocation = p.getLocation();
 				if (playerLocation != null && clickedBlock.getLocation().distanceSquared(playerLocation) < 25
 						&& playerManager.checkProtection(player, p).isProtected()) {
-					combatPlayer.message(Lang.ATTACK_DENIED_OTHER, p.getName());
+					playerManager.get(player).message(Lang.ATTACK_DENIED_OTHER, p.getName());
 					event.setCancelled(true);
 					return;
 				}
@@ -284,20 +293,28 @@ public class PlayerListener implements Listener {
 	@EventHandler
 	public void onChangeWorld(final PlayerChangedWorldEvent event) {
 		final Player player = event.getPlayer();
+		pendingEntryHeals.remove(player.getUniqueId());
+		final String destination = player.getWorld().getName();
+		final boolean excluded = CombatUtils.isWorldExcluded(destination);
+		// Check the restored health on arrival, before regeneration can change it.
+		if (!excluded && CombatUtils.isWorldExcluded(event.getFrom().getName()) && player.getHealth() == DEFAULT_HEALTH)
+			scheduleEntryHeal(player, destination);
+
 		final CombatPlayer combatPlayer = playerManager.getUnchecked(player);
 		if (combatPlayer == null)
 			return;
 		final CombatWorld combatWorld = playerManager.getPlugin().getWorldManager().getWorld(player.getWorld());
 		combatPlayer.setCombatWorld(combatWorld);
+		combatPlayer.updateStatusBar();
 
-		// Handle newbie protection pause in excluded worlds
-		if (combatPlayer.isNewbie() && combatPlayer.getNewbieTask() != null) {
-			if (CombatUtils.isWorldExcluded(player.getWorld().getName())) {
+		if (excluded) {
+			combatPlayer.untag(UntagReason.WORLD_CHANGE);
+			if (combatPlayer.getNewbieTask() != null)
 				combatPlayer.getNewbieTask().pause();
-			} else {
-				combatPlayer.getNewbieTask().resume();
-			}
+			return;
 		}
+		if (combatPlayer.getNewbieTask() != null)
+			combatPlayer.getNewbieTask().resume();
 
 		final CombatWorld.WorldOptionState optionState = combatPlayer.getCombatWorld().isPvPForced();
 		if (optionState == CombatWorld.WorldOptionState.NONE)
@@ -311,6 +328,25 @@ public class PlayerListener implements Listener {
 			combatPlayer.setPvP(true);
 			combatPlayer.message(Lang.ERROR_PVP_TOGGLE_FORCE_PVP);
 		}
+	}
+
+	@SuppressWarnings("deprecation") // getMaxHealth includes modifiers across supported Bukkit versions.
+	private void scheduleEntryHeal(final Player player, final String destination) {
+		final UUID id = player.getUniqueId();
+		// A quick exit and re-entry must start its own full delay.
+		final Object visit = new Object();
+		pendingEntryHeals.put(id, visit);
+		ScheduleUtils.runPlatformTaskLater(() -> {
+			if (!pendingEntryHeals.remove(id, visit) || !player.isOnline() || player.isDead())
+				return;
+			if (!destination.equals(player.getWorld().getName()) || CombatUtils.isWorldExcluded(destination))
+				return;
+
+			// AuraSkills can apply its max-health bonus after the world change.
+			final double maxHealth = player.getMaxHealth();
+			if (maxHealth > DEFAULT_HEALTH && player.getHealth() < maxHealth)
+				player.setHealth(maxHealth);
+		}, player, 20L);
 	}
 
 	private boolean isCooldownEventDriven(final Material type) {

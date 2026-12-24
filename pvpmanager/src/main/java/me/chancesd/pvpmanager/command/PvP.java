@@ -1,6 +1,8 @@
 package me.chancesd.pvpmanager.command;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import me.chancesd.pvpmanager.manager.PlayerManager;
 import me.chancesd.pvpmanager.player.CombatPlayer;
@@ -9,17 +11,20 @@ import me.chancesd.pvpmanager.setting.Lang;
 import me.chancesd.pvpmanager.setting.Permissions;
 import me.chancesd.pvpmanager.setting.Conf;
 import me.chancesd.pvpmanager.utils.CombatUtils;
+import me.chancesd.pvpmanager.utils.ElytraRecovery;
 import me.chancesd.sdutils.command.ArgumentType;
 import me.chancesd.sdutils.command.BaseCommand;
 import me.chancesd.sdutils.command.CommandArgument;
 
 import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 
 public class PvP extends BaseCommand {
 
+	public static final String RETRIEVE_ELYTRA = "retrieveelytra";
 	private final PlayerManager ph;
 
 	public PvP(final PluginCommand pluginCommand, final PlayerManager playerHandler) {
@@ -29,7 +34,28 @@ public class PvP extends BaseCommand {
 				.argument("player", ArgumentType.PLAYER_OR_ALL).requirePermission(Permissions.COMMAND_PVP_OTHERS.getPermission()).endArgument()
 				.argument("status", ArgumentType.BOOLEAN).requirePermission(Permissions.COMMAND_PVP_OTHERS.getPermission()).tabComplete("ON", "OFF")
 				.endArgument()
-				.description("Toggle PvP for yourself or others");
+				.description("Toggle PvP for yourself or others, or retrieve your saved elytra");
+	}
+
+	// Only self-retrieval is public. Delegate all toggles and admin arguments to the normal permission checks.
+	@Override
+	public boolean onCommand(final CommandSender sender, final Command command, final String label, final String[] args) {
+		if (args.length != 1 || !RETRIEVE_ELYTRA.equalsIgnoreCase(args[0]))
+			return super.onCommand(sender, command, label, args);
+		if (sender instanceof final Player player)
+			ElytraRecovery.retrieve(player);
+		else
+			sender.sendMessage(Lang.ERROR_NOT_PLAYER.msg());
+		return true;
+	}
+
+	@Override
+	public List<String> onTabComplete(final CommandSender sender, final Command command, final String label, final String[] args) {
+		final List<String> suggestions = new ArrayList<>(super.onTabComplete(sender, command, label, args));
+		if (sender instanceof final Player player && args.length == 1 && RETRIEVE_ELYTRA.startsWith(args[0].toLowerCase(Locale.ROOT))
+				&& !CombatUtils.isWorldExcluded(player.getWorld().getName()))
+			suggestions.add(RETRIEVE_ELYTRA);
+		return suggestions;
 	}
 
 	@Override

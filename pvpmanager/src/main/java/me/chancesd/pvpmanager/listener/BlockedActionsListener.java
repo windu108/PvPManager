@@ -23,6 +23,7 @@ import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
+import me.chancesd.pvpmanager.command.PvP;
 import me.chancesd.pvpmanager.manager.PlayerManager;
 import me.chancesd.pvpmanager.player.CombatPlayer;
 import me.chancesd.pvpmanager.setting.Lang;
@@ -49,7 +50,8 @@ public class BlockedActionsListener implements Listener {
 
 	@EventHandler(ignoreCancelled = true)
 	public final void onBlockPlace(final BlockPlaceEvent event) {
-		if (!Conf.BLOCK_PLACE_BLOCKS.asBool() && !Conf.NEWBIE_BLOCK_PLACE.asBool())
+		if ((!Conf.BLOCK_PLACE_BLOCKS.asBool() && !Conf.NEWBIE_BLOCK_PLACE.asBool())
+				|| CombatUtils.isWorldExcluded(event.getPlayer().getWorld().getName()))
 			return;
 
 		final CombatPlayer combatPlayer = playerHandler.get(event.getPlayer());
@@ -61,7 +63,8 @@ public class BlockedActionsListener implements Listener {
 
 	@EventHandler(ignoreCancelled = true)
 	public final void onBlockBreak(final BlockBreakEvent event) {
-		if (!Conf.BLOCK_BREAK_BLOCKS.asBool() && !Conf.NEWBIE_BLOCK_BREAK.asBool())
+		if ((!Conf.BLOCK_BREAK_BLOCKS.asBool() && !Conf.NEWBIE_BLOCK_BREAK.asBool())
+				|| CombatUtils.isWorldExcluded(event.getPlayer().getWorld().getName()))
 			return;
 
 		final CombatPlayer combatPlayer = playerHandler.get(event.getPlayer());
@@ -150,7 +153,7 @@ public class BlockedActionsListener implements Listener {
 	@SuppressWarnings("deprecation")
 	@EventHandler(ignoreCancelled = true)
 	public final void onPlayerPickup(final PlayerPickupItemEvent e) {
-		if (Conf.NEWBIE_ENABLED.asBool() && Conf.NEWBIE_BLOCK_PICK.asBool()) {
+		if (Conf.NEWBIE_ENABLED.asBool() && Conf.NEWBIE_BLOCK_PICK.asBool() && !CombatUtils.isWorldExcluded(e.getPlayer().getWorld().getName())) {
 			final CombatPlayer player = playerHandler.get(e.getPlayer());
 			if (player.isNewbie()) {
 				e.setCancelled(true);
@@ -191,6 +194,10 @@ public class BlockedActionsListener implements Listener {
 
 	@EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
 	public final void onCommand(final PlayerCommandPreprocessEvent event) {
+		if (CombatUtils.isWorldExcluded(event.getPlayer().getWorld().getName()))
+			return;
+		if (event.getMessage().equalsIgnoreCase("/pvp " + PvP.RETRIEVE_ELYTRA))
+			return;
 		if (Conf.COMBAT_TAG_ENABLED.asBool() && Conf.BLOCK_COMMANDS.asBool() || Conf.NEWBIE_ENABLED.asBool()) {
 			final CombatPlayer player = playerHandler.get(event.getPlayer());
 			final String[] givenCommand = event.getMessage().substring(1).split(" ", 3);

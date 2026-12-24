@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Projectile;
@@ -38,6 +40,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import me.chancesd.pvpmanager.InstanceCreator;
 import me.chancesd.pvpmanager.PluginSetup;
 import me.chancesd.pvpmanager.PvPManager;
@@ -110,6 +115,109 @@ class PlayerListenerTest {
 		combatAttacker.getCombatWorld().setForcePVP(WorldOptionState.ON);
 		listener.onChangeWorld(new PlayerChangedWorldEvent(attacker, attacker.getWorld()));
 		assertTrue(combatAttacker.hasPvPEnabled());
+	}
+
+	private static World worldNamed(final String name) {
+		final World world = mock(World.class);
+		when(world.getName()).thenReturn(name);
+		return world;
+	}
+
+	private Runnable captureLobbyEntryHeal() {
+		final ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+		try (MockedStatic<ScheduleUtils> scheduler = Mockito.mockStatic(ScheduleUtils.class, Mockito.CALLS_REAL_METHODS)) {
+			listener.onChangeWorld(new PlayerChangedWorldEvent(attacker, worldNamed("Lobby")));
+			scheduler.verify(() -> ScheduleUtils.runPlatformTaskLater(task.capture(), eq(attacker), eq(20L)));
+		}
+		return task.getValue();
+	}
+
+	@SuppressWarnings("deprecation")
+	private void setHealthAndMax(final double health, final double maximum) {
+		when(attacker.getHealth()).thenReturn(health);
+		when(attacker.getMaxHealth()).thenReturn(maximum);
+	}
+
+	@ParameterizedTest
+	@ValueSource(doubles = { 20.0, 21.0, 19.0 })
+	void usesHealthOnEntryAndMaximumAfterOneSecond(final double healthAfterDelay) {
+		setHealthAndMax(20.0, 20.0);
+		final Runnable heal = captureLobbyEntryHeal();
+		verify(attacker, Mockito.never()).setHealth(Mockito.anyDouble());
+		setHealthAndMax(healthAfterDelay, 24.0);
+		heal.run();
+		verify(attacker).setHealth(24.0);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "Lobby, Hub, 20", "Survival7, Lobby, 20", "Survival7, Survival7_nether, 20",
+			"Lobby, Survival7, 19.5", "Lobby, Survival7, 20.5", "Lobby, Survival7, 24" })
+	void onlyDisabledToEnabledAtTwentyHealthSchedulesHealing(final String from, final String to, final double entryHealth) {
+		setHealthAndMax(entryHealth, 24.0);
+		final World destination = worldNamed(to);
+		when(attacker.getWorld()).thenReturn(destination);
+		try (MockedStatic<ScheduleUtils> scheduler = Mockito.mockStatic(ScheduleUtils.class, Mockito.CALLS_REAL_METHODS)) {
+			listener.onChangeWorld(new PlayerChangedWorldEvent(attacker, worldNamed(from)));
+			scheduler.verify(() -> ScheduleUtils.runPlatformTaskLater(any(Runnable.class), eq(attacker), Mockito.anyLong()), Mockito.never());
+		}
+		verify(attacker, Mockito.never()).setHealth(Mockito.anyDouble());
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "20, 20", "24, 24", "19, 20" })
+	void onlyTopsUpMissingHealthWithABonusMaximum(final double health, final double maximum) {
+		setHealthAndMax(20.0, 20.0);
+		final Runnable heal = captureLobbyEntryHeal();
+		setHealthAndMax(health, maximum);
+		heal.run();
+		verify(attacker, Mockito.never()).setHealth(Mockito.anyDouble());
+	}
+
+	@Test
+	void deathOrLogoutCancelsPendingHeal() {
+		setHealthAndMax(20.0, 24.0);
+		final Runnable beforeDeath = captureLobbyEntryHeal();
+		listener.onPlayerDeath(createDeathEvent(attacker));
+		beforeDeath.run();
+		final Runnable beforeQuit = captureLobbyEntryHeal();
+		listener.onPlayerLogout(new PlayerQuitEvent(attacker, ""));
+		beforeQuit.run();
+		verify(attacker, Mockito.never()).setHealth(Mockito.anyDouble());
+	}
+
+	@Test
+	void quickReturnToSameWorldMustWaitForNewCheck() {
+		setHealthAndMax(20.0, 26.5);
+		final World survival = attacker.getWorld();
+		final Runnable first = captureLobbyEntryHeal();
+		final World lobby = worldNamed("Lobby");
+		when(attacker.getWorld()).thenReturn(lobby);
+		listener.onChangeWorld(new PlayerChangedWorldEvent(attacker, survival));
+		when(attacker.getWorld()).thenReturn(survival);
+		final Runnable second = captureLobbyEntryHeal();
+		first.run();
+		verify(attacker, Mockito.never()).setHealth(Mockito.anyDouble());
+		second.run();
+		verify(attacker).setHealth(26.5);
+	}
+
+	@Test
+	void leavingEnabledWorldClearsTagAndSkipsCooldowns() {
+		tagPlayer(combatAttacker, combatDefender);
+		final World from = attacker.getWorld();
+		final World lobby = worldNamed("Lobby");
+		when(attacker.getWorld()).thenReturn(lobby);
+		listener.onChangeWorld(new PlayerChangedWorldEvent(attacker, from));
+
+		assertFalse(combatAttacker.isInCombat());
+		combatAttacker.tag(true, combatDefender);
+		assertFalse(combatAttacker.isInCombat());
+		listener.onPlayerEat(new PlayerItemConsumeEvent(attacker, new ItemStack(Material.GOLDEN_APPLE), EquipmentSlot.HAND));
+		verify(attacker, Mockito.never()).setCooldown(eq(Material.GOLDEN_APPLE), Mockito.anyInt());
+
+		when(attacker.getWorld()).thenReturn(from);
+		listener.onChangeWorld(new PlayerChangedWorldEvent(attacker, lobby));
+		tagPlayer(combatAttacker, combatDefender);
 	}
 
 	@Test

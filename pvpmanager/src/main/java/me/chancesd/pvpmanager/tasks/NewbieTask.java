@@ -24,6 +24,10 @@ public class NewbieTask extends PausableTask {
 	public NewbieTask(final CombatPlayer player, final long time) {
 		super(time == 0 ? Conf.NEWBIE_TIME.asInt() * 1000L : time);
 		this.player = player;
+		if (CombatUtils.isWorldExcluded(player.getCombatWorld().getName())) {
+			super.pause();
+			return;
+		}
 		if (time == 0) {
 			player.message(Lang.NEWBIE_PROTECTION.msgTime(getDuration()));
 		} else {

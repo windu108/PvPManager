@@ -12,8 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static org.mockito.Mockito.mockStatic;
-
+import org.bukkit.World;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -396,27 +395,18 @@ class EntityListenerTest {
 
 	@Test
 	final void excludedWorld() {
-		final String excludedWorldName = "excluded_world";
+		final World lobby = mock(World.class);
+		when(lobby.getName()).thenReturn("Lobby");
+		when(attacker.getWorld()).thenReturn(lobby);
+		when(defender.getWorld()).thenReturn(lobby);
+		combatDefender.setPvP(false);
 
-		// Configure world as excluded
-		when(defender.getWorld().getName()).thenReturn(excludedWorldName);
-		when(attacker.getWorld().getName()).thenReturn(excludedWorldName);
+		createAttack(false);
 
-		// Mock CombatUtils.isWorldExcluded to return true for our test world
-		try (var mockedCombatUtils = mockStatic(CombatUtils.class)) {
-			mockedCombatUtils.when(() -> CombatUtils.isWorldExcluded(excludedWorldName)).thenReturn(true);
-
-			mockEvent = createDamageEvent(attacker, defender, false);
-
-			// Call the listener directly
-			damageListener.onPlayerDamage(mockEvent);
-
-			// Event should remain unchanged (not cancelled, not processed)
-			assertFalse(mockEvent.isCancelled());
-			// No combat tagging should occur
-			assertFalse(combatAttacker.isInCombat());
-			assertFalse(combatDefender.isInCombat());
-		}
+		assertFalse(mockEvent.isCancelled());
+		assertFalse(projMockEvent.isCancelled());
+		assertFalse(combatAttacker.isInCombat());
+		assertFalse(combatDefender.isInCombat());
 	}
 
 	@Test

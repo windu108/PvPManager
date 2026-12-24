@@ -4,6 +4,7 @@ import org.bukkit.ChatColor;
 
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldedit.util.Location;
+import com.sk89q.worldedit.world.World;
 import com.sk89q.worldguard.LocalPlayer;
 import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.protection.ApplicableRegionSet;
@@ -20,6 +21,7 @@ import com.sk89q.worldguard.session.handler.Handler;
 import me.chancesd.pvpmanager.PvPManager;
 import me.chancesd.pvpmanager.player.CombatPlayer;
 import me.chancesd.pvpmanager.setting.Lang;
+import me.chancesd.pvpmanager.utils.CombatUtils;
 import me.chancesd.sdutils.utils.Log;
 
 public class WorldGuardFlagHandler extends FlagValueChangeHandler<State> {
@@ -57,7 +59,7 @@ public class WorldGuardFlagHandler extends FlagValueChangeHandler<State> {
 	protected boolean onSetValue(final LocalPlayer player, final Location from, final Location to, final ApplicableRegionSet toSet,
 			final State currentValue, final State lastValue, final MoveType moveType) {
 		Log.debug("Changed value: " + currentValue + " from " + lastValue);
-		if (currentValue != State.DENY)
+		if (currentValue != State.DENY || !(to.getExtent() instanceof final World world) || CombatUtils.isWorldExcluded(world.getName()))
 			return true;
 		final CombatPlayer cplayer = plugin.getPlayerManager().get(BukkitAdapter.adapt(player));
 		if (!cplayer.hasPvPEnabled()) {

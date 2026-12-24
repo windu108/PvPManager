@@ -9,6 +9,7 @@ public enum UntagReason {
 	COMMAND,
 	LOGOUT,
 	PLUGIN_DISABLE,
-	PLUGIN_API;
+	PLUGIN_API,
+	WORLD_CHANGE;
 
 }

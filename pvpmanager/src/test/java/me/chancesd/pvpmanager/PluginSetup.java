@@ -55,7 +55,7 @@ public class PluginSetup {
 		when(server.getLogger()).thenReturn(Logger.getLogger("Minecraft"));
 		when(server.getBukkitVersion()).thenReturn("1.20.4-R0.1-SNAPSHOT");
 		this.world = mock(World.class);
-		when(this.world.getName()).thenReturn("");
+		when(this.world.getName()).thenReturn("Survival7");
 		when(server.getWorlds()).thenReturn(Arrays.asList(this.world));
 		final ScoreboardManager scoreboardManager = mock(ScoreboardManager.class);
 		this.scoreboard = mock(Scoreboard.class, Mockito.RETURNS_MOCKS);

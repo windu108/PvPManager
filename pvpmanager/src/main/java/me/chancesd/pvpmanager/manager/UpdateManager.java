@@ -1,20 +1,12 @@
 package me.chancesd.pvpmanager.manager;
 
-import java.util.concurrent.TimeUnit;
-
-import org.bukkit.Bukkit;
-
 import me.chancesd.pvpmanager.PvPManager;
-import me.chancesd.pvpmanager.setting.Lang;
-import me.chancesd.pvpmanager.setting.Permissions;
 import me.chancesd.pvpmanager.setting.Conf;
-import me.chancesd.sdutils.scheduler.ScheduleUtils;
 import me.chancesd.sdutils.updater.BukkitUpdater;
 import me.chancesd.sdutils.updater.SpigotUpdater;
 import me.chancesd.sdutils.updater.Updater;
 import me.chancesd.sdutils.updater.Updater.UpdateResult;
 import me.chancesd.sdutils.updater.Updater.UpdateType;
-import me.chancesd.sdutils.utils.Log;
 
 public class UpdateManager {
 
@@ -27,45 +19,31 @@ public class UpdateManager {
 	public UpdateManager(final PvPManager plugin) {
 		this.plugin = plugin;
 		this.currentVersion = plugin.getDescription().getVersion();
-		setup();
 	}
 
-	private void setup() {
-		if (Conf.CHECK_UPDATES.asBool()) {
-			ScheduleUtils.runAsyncTimer(this::checkForUpdates, 3, 18000, TimeUnit.SECONDS);
-		}
-	}
+	// Only the explicit admin command checks upstream. Old Auto Update settings are ignored.
+	public synchronized void checkForUpdates() {
+		updateAvailable = false;
+		newVersion = null;
+		updater = null;
+		if (!Conf.CHECK_UPDATES.asBool())
+			return;
 
-	public void checkForUpdates() {
-		Log.info("Checking for updates...");
 		updater = new BukkitUpdater(plugin, 63773, UpdateType.VERSION_CHECK).check();
-		if (updater.getResult() != UpdateResult.UPDATE_AVAILABLE) {
+		if (updater.getResult() != UpdateResult.UPDATE_AVAILABLE)
 			updater = new SpigotUpdater(plugin, 845, UpdateType.VERSION_CHECK).check();
-		}
-		if (updater.getResult() == UpdateResult.UPDATE_AVAILABLE) {
-			setNewVersion(updater.getLatestName());
-			final String updateMsg = Lang.PREFIX + " §aUpdate available: §c" + getNewVersion() + " §aCurrent version: §c"
-					+ getCurrentversion();
-			Lang.queueAdminMsg(updateMsg);
-			Bukkit.broadcast(updateMsg, Permissions.ADMIN.getPermission());
-			if (Conf.AUTO_UPDATE.asBool()) {
-				if (updater.downloadFile()) {
-					Lang.queueAdminMsg(Lang.PREFIX + " §aUpdate downloaded, it will be applied automatically on the next server restart");
-					Bukkit.broadcast(
-							Lang.PREFIX + " §aUpdate downloaded to update folder, it will be applied automatically on the next restart",
-							Permissions.ADMIN.getPermission());
-					return;
-				}
-				Log.info("Could not download latest update. Please update manually from one of the links below.");
-			}
-			updateAvailable = true;
-			final String linkMsg = Lang.PREFIX + " §aFollow one of the links to download: \n§7- https://modrinth.com/plugin/pvpmanager"
-					+ "\n§7- https://dev.bukkit.org/projects/pvpmanager";
-					Lang.queueAdminMsg(linkMsg);
-			Bukkit.broadcast(linkMsg, Permissions.ADMIN.getPermission());
-		} else {
-			Log.info("No update found");
-		}
+		updateAvailable = updater.getResult() == UpdateResult.UPDATE_AVAILABLE;
+		if (updateAvailable)
+			newVersion = updater.getLatestName();
+	}
+
+	public synchronized UpdateResult downloadUpdate() {
+		checkForUpdates();
+		if (updater == null)
+			return UpdateResult.NO_UPDATE;
+		if (!updateAvailable)
+			return updater.getResult();
+		return updater.downloadFile() ? UpdateResult.SUCCESS : UpdateResult.FAIL_DOWNLOAD;
 	}
 
 	public String getCurrentversion() {

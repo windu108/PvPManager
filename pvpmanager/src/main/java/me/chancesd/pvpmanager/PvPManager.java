@@ -18,6 +18,7 @@ import me.chancesd.pvpmanager.listener.EntityListener;
 import me.chancesd.pvpmanager.listener.EntityListener1_20_4;
 import me.chancesd.pvpmanager.listener.EntityListener1_9;
 import me.chancesd.pvpmanager.listener.LungeListener;
+import me.chancesd.pvpmanager.listener.PaperBossListener;
 import me.chancesd.pvpmanager.listener.PlayerListener;
 import me.chancesd.pvpmanager.listener.PlayerListener1_11;
 import me.chancesd.pvpmanager.listener.TridentListener;
@@ -34,6 +35,7 @@ import me.chancesd.sdutils.plugin.SDPlugin;
 import me.chancesd.sdutils.scheduler.ScheduleUtils;
 import me.chancesd.sdutils.utils.Log;
 import me.chancesd.sdutils.utils.MCVersion;
+import me.chancesd.sdutils.utils.Utils;
 
 public class PvPManager extends SDPlugin {
 
@@ -110,6 +112,9 @@ public class PvPManager extends SDPlugin {
 				Log.warning("Lunge cooldown is unavailable because this server does not provide the EntityLungeEvent.");
 		}
 		registerListener(new PlayerListener(playerManager));
+		if (Conf.STATUS_BAR_ENABLED.asBool() && Utils.isPaper() && MCVersion.isAtLeast(MCVersion.V1_20_4)) {
+			registerListener(new PaperBossListener(playerManager));
+		}
 		registerListener(new BlockedActionsListener(playerManager));
 		if (MCVersion.isAtLeast(MCVersion.V1_20_4)) {
 			new EntityListener1_20_4(playerManager);

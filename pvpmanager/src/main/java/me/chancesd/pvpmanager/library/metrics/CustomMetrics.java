@@ -36,7 +36,7 @@ public class CustomMetrics {
 
 			map.put("Newbie Protection", getMapEntryFeature(Conf.NEWBIE_ENABLED.asBool()));
 			map.put("Kill Abuse", getMapEntryFeature(Conf.KILL_ABUSE_ENABLED.asBool()));
-			map.put("Update Check", getMapEntry(!Conf.CHECK_UPDATES.asBool() ? "Disabled" : !Conf.AUTO_UPDATE.asBool() ? "Update Check" : "Auto Update"));
+			map.put("Update Check", getMapEntry(Conf.CHECK_UPDATES.asBool() ? "Manual only" : "Disabled"));
 			map.put("PvP Blood", getMapEntryFeature(Conf.PVP_BLOOD.asBool()));
 			map.put("Drop Mode", getMapEntry(Conf.PLAYER_DROP_MODE.asEnum(Conf.DropMode.class).toString()));
 			map.put("Combat Nametags", getMapEntryFeature(Conf.NAMETAG_COMBAT_ENABLED.asBool() || Conf.TOGGLE_NAMETAG_ENABLED.asBool()));

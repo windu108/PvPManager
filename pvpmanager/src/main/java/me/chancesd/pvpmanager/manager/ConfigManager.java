@@ -13,6 +13,7 @@ import java.util.Arrays;
 import org.bukkit.ChatColor;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.yaml.snakeyaml.error.YAMLException;
 
 import com.google.common.collect.Lists;
 
@@ -92,6 +93,16 @@ public class ConfigManager {
 			} catch (final IOException e) {
 				Log.severe("Error reading the config file!", e);
 				Utils.renameFile(configFile, "config_with_errors.yml");
+			}
+		} else if (defaults != null) {
+			// Migrate this fork's world list without running a full upstream config update.
+			try {
+				if (WorldListMigration.migrate(configFile.toPath(), defaults.getStringList("General Settings.Enabled Worlds"))) {
+					plugin.reloadConfig();
+					Log.info("Replaced World Exclusions with Enabled Worlds in config.yml");
+				}
+			} catch (final IOException | YAMLException e) {
+				Log.severe("Could not migrate World Exclusions. The original config.yml was left in place.", e);
 			}
 		}
 	}

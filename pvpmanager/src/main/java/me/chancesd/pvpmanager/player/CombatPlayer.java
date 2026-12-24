@@ -7,6 +7,7 @@ import java.util.Set;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Wither;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -27,6 +28,7 @@ import me.chancesd.pvpmanager.setting.ItemKey;
 import me.chancesd.pvpmanager.setting.Lang;
 import me.chancesd.pvpmanager.setting.Permissions;
 import me.chancesd.pvpmanager.tasks.NewbieTask;
+import me.chancesd.pvpmanager.tasks.PvPStatusBar;
 import me.chancesd.pvpmanager.utils.CombatUtils;
 import me.chancesd.sdutils.scheduler.SDTask;
 import me.chancesd.sdutils.scheduler.ScheduleUtils;
@@ -49,6 +51,8 @@ public class CombatPlayer extends EcoPlayer {
 	private volatile long lungeCooldownEnd;
 	private long lastKillCommandTime;
 	private NewbieTask newbieTask;
+	private PvPStatusBar statusBar;
+	private final Set<Wither> trackedWithers = new HashSet<>();
 	private SDTask pendingUntagTask;
 	private CombatPlayer enemy;
 	private final Set<CombatPlayer> lastHitters = new HashSet<>();
@@ -144,6 +148,32 @@ public class CombatPlayer extends EcoPlayer {
 		}
 
 		this.newbie = newbie;
+		if (loaded && Conf.NEWBIE_BOSS_BAR_ENABLED.asBool())
+			ScheduleUtils.ensureEntityThread(this::refreshStatusBar, getPlayer());
+	}
+
+	public Set<Wither> getTrackedWithers() {
+		return trackedWithers;
+	}
+
+	public void updateStatusBar() {
+		if (!loaded || !getPlayer().isOnline() || !Conf.STATUS_BAR_ENABLED.asBool() || CombatUtils.isWorldExcluded(getCombatWorld().getName())) {
+			removeStatusBar();
+		} else if (statusBar == null) {
+			statusBar = new PvPStatusBar(this);
+		}
+	}
+
+	private void refreshStatusBar() {
+		if (statusBar != null)
+			statusBar.refresh();
+	}
+
+	private void removeStatusBar() {
+		if (statusBar != null) {
+			statusBar.cancel();
+			statusBar = null;
+		}
 	}
 
 	/**
@@ -154,6 +184,8 @@ public class CombatPlayer extends EcoPlayer {
 	 * @param timeMiliseconds How long the player should be tagged for
 	 */
 	public final synchronized void tag(final boolean isAttacker, final CombatPlayer other, final long timeMiliseconds) {
+		if (CombatUtils.isWorldExcluded(getCombatWorld().getName()))
+			return;
 		if (hasPerm(Permissions.EXEMPT_COMBAT_TAG)) {
 			Log.debug("Not tagging " + getName() + " because player has permission: " + Permissions.EXEMPT_COMBAT_TAG);
 			return;
@@ -201,6 +233,8 @@ public class CombatPlayer extends EcoPlayer {
 		}
 
 		this.tagged = true;
+		if (Conf.BOSS_BAR_ENABLED.asBool())
+			refreshStatusBar();
 	}
 
 	/**
@@ -242,6 +276,8 @@ public class CombatPlayer extends EcoPlayer {
 
 		this.lastHitters.clear();
 		this.tagged = false;
+		if (Conf.BOSS_BAR_ENABLED.asBool())
+			ScheduleUtils.ensureEntityThread(this::refreshStatusBar, getPlayer());
 	}
 
 	/**
@@ -260,6 +296,7 @@ public class CombatPlayer extends EcoPlayer {
 
 		this.pvpState = pvpState;
 		this.toggleTime = System.currentTimeMillis();
+		refreshStatusBar();
 
 		if (nametag != null && Conf.TOGGLE_NAMETAG_ENABLED.asBool()) {
 			nametag.schedule(() -> nametag.setPvP(pvpState));
@@ -455,7 +492,7 @@ public class CombatPlayer extends EcoPlayer {
 		}
 
 		// Apply world-specific PvP rules (these override database values)
-		if (getCombatWorld().isPvPForced() != CombatWorld.WorldOptionState.NONE) {
+		if (!CombatUtils.isWorldExcluded(getCombatWorld().getName()) && getCombatWorld().isPvPForced() != CombatWorld.WorldOptionState.NONE) {
 			this.pvpState = getCombatWorld().isPvPForced() == CombatWorld.WorldOptionState.ON;
 		}
 	}
@@ -484,6 +521,7 @@ public class CombatPlayer extends EcoPlayer {
 	}
 
 	public final void cleanForRemoval() {
+		removeStatusBar();
 		if (newbieTask != null) {
 			newbieTask.cancel();
 		}

@@ -29,6 +29,7 @@ import me.chancesd.pvpmanager.storage.fields.UserDataFields;
 import me.chancesd.sdutils.command.ArgumentType;
 import me.chancesd.sdutils.command.BaseCommand;
 import me.chancesd.sdutils.command.CommandArgument;
+import me.chancesd.sdutils.scheduler.ScheduleUtils;
 import me.chancesd.sdutils.utils.ChatUtils;
 
 public class PM extends BaseCommand {
@@ -84,28 +85,27 @@ public class PM extends BaseCommand {
 	private class UpdateCommand extends BaseCommand {
 
 		public UpdateCommand() {
-			this.displayName("Update").description("Update to latest version")
+			this.displayName("Update").description("Download the upstream version, replacing this custom build on restart")
 					.usage("/pmr update")
 					.permission(Permissions.ADMIN.getPermission());
 		}
 
 		@Override
 		public void execute(final CommandSender sender, final String label, final List<CommandArgument> args) {
-			if (Conf.CHECK_UPDATES.asBool()) {
-				final UpdateManager updateManager = plugin.getUpdateManager();
-				if (updateManager.hasUpdateAvailable()) {
-					if (updateManager.getUpdater().downloadFile()) {
-						sender.sendMessage(
-								ChatUtils.colorize("&#00AA00Update Successful. On next restart you will have &#FFFF55" + updateManager.getNewVersion()));
-					} else {
-						sender.sendMessage(ChatUtils.colorize("&#FF5555An error ocurred while updating, please report to the developer"));
-					}
-				} else {
-					sender.sendMessage(ChatUtils.colorize("&#00AA00You have the latest version: &#FFFF55PvPManager v" + updateManager.getCurrentversion()));
-				}
-			} else {
-				sender.sendMessage(ChatUtils.colorize("&#FF5555Update Checking is disabled, enable it in the Config file"));
+			if (!Conf.CHECK_UPDATES.asBool()) {
+				sender.sendMessage(ChatUtils.colorize("&#FF5555Manual upstream updates are disabled in config.yml."));
+				return;
 			}
+			final UpdateManager updateManager = plugin.getUpdateManager();
+			ScheduleUtils.runAsync(() -> {
+				final String message = switch (updateManager.downloadUpdate()) {
+					case SUCCESS -> "&#00AA00Downloaded PvPManager " + updateManager.getNewVersion() + " for the next restart.";
+					case NO_UPDATE -> "&#00AA00No newer upstream version found.";
+					case FAIL_DOWNLOAD -> "&#FF5555Could not download the upstream update.";
+					default -> "&#FF5555Could not check for upstream updates.";
+				};
+				ScheduleUtils.runPlatformTask(() -> sender.sendMessage(ChatUtils.colorize(message)));
+			});
 		}
 	}
 
@@ -343,7 +343,6 @@ public class PM extends BaseCommand {
 	private void reload(final boolean silent) {
 		Log.setSilent(silent);
 		plugin.setReloading(true);
-		plugin.getUpdateManager().setUpdateAvailable(false);
 		plugin.onDisable();
 		HandlerList.unregisterAll(plugin);
 		plugin.onPluginLoad();

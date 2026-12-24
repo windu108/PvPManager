@@ -63,6 +63,8 @@ public class PlayerManager {
 	}
 
 	public final ProtectionResult checkProtection(@NotNull final Player damager, @NotNull final Player defender) {
+		if (CombatUtils.isWorldExcluded(defender.getWorld().getName()))
+			return new ProtectionResult(ProtectionType.FAIL);
 		final CombatPlayer attacker = get(damager);
 		final CombatPlayer attacked = get(defender);
 
@@ -178,6 +180,10 @@ public class PlayerManager {
 						savePlayer(combatPlayer);
 					}
 					combatPlayer.markLoaded();
+					ScheduleUtils.ensureEntityThread(() -> {
+						if (players.get(combatPlayer.getUUID()) == combatPlayer)
+							combatPlayer.updateStatusBar();
+					}, combatPlayer.getPlayer());
 				}
 			} catch (final Exception e) {
 				Log.severe("Failed to load player data for " + combatPlayer.getName(), e);

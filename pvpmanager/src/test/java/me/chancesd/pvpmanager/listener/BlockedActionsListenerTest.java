@@ -89,9 +89,9 @@ class BlockedActionsListenerTest {
 	@Test
 	final void combatFireworkRestriction() {
 		final Player player = pt.createPlayer("combatFireworkTest");
+		when(player.isGliding()).thenReturn(true);
 		final CombatPlayer combatPlayer = ph.createPlayer(player, true);
 		tagPlayer(combatPlayer);
-		when(player.isGliding()).thenReturn(true);
 		Conf.BLOCK_FIREWORKS_IN_COMBAT.set(true);
 		final ItemStack fireworkItem = mock(ItemStack.class);
 		when(fireworkItem.getType()).thenReturn(Material.FIREWORK_ROCKET);
@@ -174,6 +174,13 @@ class BlockedActionsListenerTest {
 		listener.onCommand(commandPreprocessEvent);
 		assertTrue(commandPreprocessEvent.isCancelled());
 		verify(player, atMostOnce()).sendMessage(Lang.COMMAND_DENIED_INCOMBAT.msg());
+
+		final PlayerCommandPreprocessEvent retrieve = new PlayerCommandPreprocessEvent(player, "/pvp retrieveelytra");
+		listener.onCommand(retrieve);
+		assertFalse(retrieve.isCancelled());
+		final PlayerCommandPreprocessEvent toggle = new PlayerCommandPreprocessEvent(player, "/pvp");
+		listener.onCommand(toggle);
+		assertTrue(toggle.isCancelled());
 
 		final PlayerCommandPreprocessEvent commandPreprocessEvent2 = new PlayerCommandPreprocessEvent(player, "/tell");
 		tagPlayer(pvPlayer);

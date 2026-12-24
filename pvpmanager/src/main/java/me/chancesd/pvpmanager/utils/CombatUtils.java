@@ -3,7 +3,6 @@ package me.chancesd.pvpmanager.utils;
 import java.lang.reflect.InvocationTargetException;
 import java.text.DecimalFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.bukkit.Bukkit;
@@ -188,14 +187,7 @@ public final class CombatUtils {
 	}
 
 	public static void removeElytra(final Player p) {
-		final ItemStack chestplate = p.getInventory().getChestplate();
-		final Location playerLocation = p.getLocation();
-		if (chestplate == null || chestplate.getType() != Material.ELYTRA || playerLocation == null)
-			return;
-		p.getInventory().setChestplate(null);
-		final Map<Integer, ItemStack> item = p.getInventory().addItem(chestplate);
-		if (!item.isEmpty())
-			p.getWorld().dropItemNaturally(playerLocation, item.values().stream().findFirst().orElse(chestplate));
+		ElytraRecovery.unequip(p);
 	}
 
 	@SuppressWarnings("null")
@@ -222,7 +214,7 @@ public final class CombatUtils {
 	}
 
 	public static boolean isWorldExcluded(final String worldName) {
-		return Conf.WORLD_EXCLUSIONS.asSet().contains(worldName);
+		return !Conf.ENABLED_WORLDS.asSet().contains(worldName);
 	}
 
 	public static boolean hasHarmfulPotion(final AreaEffectCloud areaCloud) {

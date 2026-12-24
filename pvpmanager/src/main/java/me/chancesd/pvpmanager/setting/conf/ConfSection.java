@@ -16,6 +16,7 @@ public class ConfSection {
 	public static final String COMBAT_LOG = "Combat Log Punishments";
 
 	public static final String PVP_TOGGLE = "PvP Toggle";
+	public static final String STATUS_BOSS_BAR = PVP_TOGGLE + YAML_SEPARATOR + "Status Boss Bar";
 
 	public static final String BORDER_HOPPING = "Anti Border Hopping";
 

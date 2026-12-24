@@ -29,7 +29,7 @@ public enum Conf {
 	// General section
 	LOCALE(ConfSection.GENERAL, "Locale", "EN", String.class),
 	USE_TEAMS(ConfSection.GENERAL, "Use Scoreboard Teams", true, Boolean.class),
-	WORLD_EXCLUSIONS(ConfSection.GENERAL, "World Exclusions", Conf::getSet, List.class, Set.class),
+	ENABLED_WORLDS(ConfSection.GENERAL, "Enabled Worlds", Conf::getWorldNames, List.class, Set.class),
 
 	// Combat tag section
 	COMBAT_TAG_ENABLED(ConfSection.COMBAT_TAG, ConfSection.ENABLED, true, Boolean.class),
@@ -95,6 +95,11 @@ public enum Conf {
 	// PvP Toggle
 	DEFAULT_PVP(ConfSection.PVP_TOGGLE, "Default PvP", true, Boolean.class),
 	TOGGLE_COOLDOWN(ConfSection.PVP_TOGGLE, "Cooldown", 15, Integer.class),
+	STATUS_BAR_ENABLED(ConfSection.STATUS_BOSS_BAR, ConfSection.ENABLED, bool -> MCVersion.isAtLeast(MCVersion.V1_9) && bool, Boolean.class, Boolean.class),
+	STATUS_BAR_INTERVAL(ConfSection.STATUS_BOSS_BAR, "Interval", 10, Integer.class),
+	STATUS_BAR_ON(ConfSection.STATUS_BOSS_BAR, "PvP On", ChatUtils::colorize, String.class, String.class),
+	STATUS_BAR_OFF(ConfSection.STATUS_BOSS_BAR, "PvP Off", ChatUtils::colorize, String.class, String.class),
+	STATUS_BAR_SERVER(ConfSection.STATUS_BOSS_BAR, "Server Message", ChatUtils::colorize, String.class, String.class),
 	TOGGLE_NAMETAG_ENABLED(ConfSection.PVP_TOGGLE, "NameTags.Enabled", false, Boolean.class),
 	TOGGLE_PREFIX_ON(ConfSection.PVP_TOGGLE, "NameTags.Prefix On", "&1", String.class),
 	TOGGLE_PREFIX_OFF(ConfSection.PVP_TOGGLE, "NameTags.Prefix Off", "&2", String.class),
@@ -160,8 +165,7 @@ public enum Conf {
 	DISABLE_ELYTRA(ConfSection.DISABLE_ON_HIT, "Elytra", false, Boolean.class),
 	DISABLE_INVISIBILITY(ConfSection.DISABLE_ON_HIT, "Invisibility", false, Boolean.class),
 
-	CHECK_UPDATES("Update Check", ConfSection.ENABLED, true, Boolean.class),
-	AUTO_UPDATE("Update Check", "Auto Update", true, Boolean.class),
+	CHECK_UPDATES("Update Check", ConfSection.ENABLED, false, Boolean.class),
 	METRICS_OPT_OUT("Metrics", "Opt-out", false, Boolean.class),
 	HARMFUL_POTIONS("Harmful Potions", "", Conf::getSet, List.class, Set.class),
 
@@ -380,6 +384,11 @@ public enum Conf {
 
 	private static Set<String> getSet(final List<String> list) {
 		return new HashSet<>(getList(list));
+	}
+
+	private static Set<String> getWorldNames(final List<String> worlds) {
+		// Every entry is a real world name, including names starting with "example".
+		return new HashSet<>(worlds);
 	}
 
 	private static List<String> getCommandList(final List<String> list) {
